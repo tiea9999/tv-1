@@ -1001,8 +1001,9 @@ function parseM3U(text,parent='ทีวี'){
       const comma=line.indexOf(',');
       const display=comma>=0?line.slice(comma+1).trim():'';
       const title=display||attr(line,'tvg-name');
-      const group=groupName(attr(line,'group-title')||parent);
-      cur={kind:'play',title:title||'',image:attr(line,'tvg-logo'),group,groups:[group],language:attr(line,'tvg-language').replace(/^:/,''),year:attr(line,'tvg-year'),servers:[],type:'tv'};
+      const groups=[...new Set((attr(line,'group-title')||parent).split(';').map(x=>x.trim()).filter(Boolean).map(groupName))];
+      const group=groups[0]||groupName(parent);
+      cur={kind:'play',title:title||'',image:attr(line,'tvg-logo'),group,groups:groups.length?groups:[group],language:attr(line,'tvg-language').replace(/^:/,''),year:attr(line,'tvg-year'),servers:[],type:'tv'};
     }else if(!line.startsWith('#')&&cur){
       if(cur.title && /^https?:\/\//i.test(line)){
         cur.servers=[{name:'Main',url:line}];out.push(cur);
@@ -1151,6 +1152,18 @@ async function loadSourcePack(key){
     return tieaMovieMerge(all,[]);
   }
   for(const src of pack){try{all.push(...await loadUrl(src.source,src.title))}catch(e){console.log('โหลดไม่ได้',src.source,e)}}
+  if(key==='series-short'){
+    const seen=new Set(all.map(item=>String(item.title||'').trim().toLowerCase()));
+    let movies=[];
+    try{movies=await loadSourcePack('movie-main')}catch(e){console.log('โหลดหนังสั้นเพิ่มเติมไม่ได้',e)}
+    for(const item of movies){
+      if(!(item.groups||[]).includes('ดูละครสั้น'))continue;
+      const id=String(item.title||'').trim().toLowerCase();
+      if(seen.has(id))continue;
+      seen.add(id);
+      all.push({...item,group:'ดูละครสั้น',groups:['ดูละครสั้น']});
+    }
+  }
   return all;
 }
 async function loadFolder(item){state.activeSource='folder:'+item.title;setStatus('กำลังโหลด '+item.title+' ...');try{let items=await loadUrl(item.source,item.title);renderRows(makeRows(items),item.title);setStatus(items.length?'โหลด '+item.title+' สำเร็จ '+items.length+' รายการ':'โหลด '+item.title+' ได้ 0 รายการ')}catch(e){setStatus('โหลดไม่สำเร็จ '+e.message)}}
